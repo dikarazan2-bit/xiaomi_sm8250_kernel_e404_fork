@@ -113,6 +113,28 @@ jobs:
           fi
           echo "KernelSU pinned at $KSU_HEAD"
 
+          # Register custom BjiiSu manager (package + V2 signature) alongside upstream managers
+          python3 - <<'PY'
+          from pathlib import Path
+
+          apk_sign = Path("KernelSU/kernel/manager/apk_sign.c")
+          text = apk_sign.read_text()
+          needle = 'if (check_v2_signature(path, 0x037c, "cb4c3be2293943b82bd85c77a93c2317d34b99b8dc1b323b75ff8cebb4b2c2ba"))\n\t\treturn true;'
+          patch = needle + '\n\n\t// BjiiSu (custom personal manager)\n\tif (check_v2_signature(path, 0x0307, "6dc7ac72c26f4079c16a66aed4f2140e1b95ab879e9944711ea07874e06ed03f"))\n\t\treturn true;'
+          assert needle in text, "Expected noroiSU signature anchor not found in apk_sign.c"
+          apk_sign.write_text(text.replace(needle, patch, 1))
+
+          throne = Path("KernelSU/kernel/manager/throne_tracker.c")
+          ttext = throne.read_text()
+          tneedle = '#define is_noroisu_apk(tgt) extra_manager_apk(tgt, "com.noroi.supermanager")\n#define test_extra_pkgs(tgt) (is_kowsu_apk(tgt) || is_midorisu_apk(tgt) || is_noroisu_apk(tgt))'
+          tpatch = '#define is_noroisu_apk(tgt) extra_manager_apk(tgt, "com.noroi.supermanager")\n#define is_bjiisu_apk(tgt) extra_manager_apk(tgt, "com.bjiisu.manager")\n#define test_extra_pkgs(tgt) (is_kowsu_apk(tgt) || is_midorisu_apk(tgt) || is_noroisu_apk(tgt) || is_bjiisu_apk(tgt))'
+          assert tneedle in ttext, "Expected test_extra_pkgs anchor not found in throne_tracker.c"
+          throne.write_text(ttext.replace(tneedle, tpatch, 1))
+          PY
+          grep -q "6dc7ac72c26f4079c16a66aed4f2140e1b95ab879e9944711ea07874e06ed03f" KernelSU/kernel/manager/apk_sign.c
+          grep -q "com.bjiisu.manager" KernelSU/kernel/manager/throne_tracker.c
+          echo "BjiiSu manager signature and package registered in kernel driver"
+
           # Same steps as upstream kernel/setup.sh
           if [ -e drivers/kernelsu ] && [ ! -L drivers/kernelsu ]; then
             echo "::error::drivers/kernelsu already exists in the tree"
