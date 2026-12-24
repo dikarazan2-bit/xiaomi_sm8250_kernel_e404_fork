@@ -9,7 +9,7 @@ on:
       kernel_branch:
         description: "Branch to build"
         required: true
-        default: "test-ksu-susfs"
+        default: "stable-beta-bypass-susfs"
 
 jobs:
   build:
@@ -19,10 +19,9 @@ jobs:
       - name: Clone Kernel Source
         run: |
           git clone \
-            --recursive \
             --depth=1 \
             -b "${{ github.event.inputs.kernel_branch }}" \
-            https://github.com/dumpcode404/xiaomi_sm8250_kernel_e404_fork.git kernel
+            "https://github.com/${{ github.repository }}.git" kernel
 
       - name: Debug
         run: |
@@ -46,6 +45,8 @@ jobs:
             curl \
             flex \
             git \
+            dwarves \
+            libelf-dev \
             libssl-dev \
             lld \
             python3 \
@@ -79,12 +80,33 @@ jobs:
 
           echo "PATH=$PATH" >> $GITHUB_ENV
 
-      - name: Setup KernelSU (ReSukiSU + SuSFS)
+      - name: Setup KernelSU (BakaSU UAPI v7 + SuSFS + BjiiSu)
         working-directory: kernel
         run: |
-          # Pin BakaSU to v4.2.0-rc3: main tip hard-blocks SuSFS builds
-          # ("Please wait susfs update") until simonpunk updates SuSFS side
-          curl -LSs "https://raw.githubusercontent.com/ReSukiSU/ReSukiSU/main/kernel/setup.sh" | bash -s v4.2.0-rc3
+          set -eu
+          echo "=== Setup BakaSU ==="
+
+          KSU_REPO=https://github.com/Baka-SU/BakaSU
+          KSU_SHA=fa2d5e6d9b12ad1afea5e3c36463aca3ef6b42cd
+          rm -rf KernelSU
+          git clone "$KSU_REPO" KernelSU
+          git -C KernelSU checkout --detach "$KSU_SHA"
+          KSU_HEAD="$(git -C KernelSU rev-parse HEAD)"
+          if [ "$KSU_HEAD" != "$KSU_SHA" ]; then
+            echo "::error::BakaSU HEAD $KSU_HEAD does not match pinned $KSU_SHA"
+            exit 1
+          fi
+          echo "BakaSU pinned at $KSU_HEAD"
+
+          if [ -e drivers/kernelsu ] && [ ! -L drivers/kernelsu ]; then
+            echo "::error::drivers/kernelsu already exists in the tree"
+            exit 1
+          fi
+          ln -sfn ../KernelSU/kernel drivers/kernelsu
+          test -f drivers/kernelsu/Kconfig
+          grep -q "kernelsu" drivers/Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+          grep -q 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig || sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          grep -q 'source "drivers/kernelsu/Kconfig"' drivers/Kconfig
 
       - name: Build Kernel
         working-directory: kernel
@@ -94,6 +116,9 @@ jobs:
 
           make O=out vendor/munch_defconfig
 
+          echo "=== Verify SuSFS & KSU config ==="
+          grep -E "^CONFIG_KSU" out/.config
+
           make -j$(nproc) \
             O=out \
             CC=clang \
@@ -101,11 +126,13 @@ jobs:
             LLVM_IAS=1 \
             CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi- \
+            KSU_EXPECTED_SIZE=0x0307 \
+            KSU_EXPECTED_HASH=6dc7ac72c26f4079c16a66aed4f2140e1b95ab879e9944711ea07874e06ed03f \
+            KSU_MANAGER_PACKAGE=com.bjiisu.manager
 
       - name: Clone AnyKernel3
         run: |
-          # dumpcode404 fork, pinned (branch oplus = kvsnr113 main + OPLUS Port support, OPLUS_BUILD guard)
           git clone https://github.com/dumpcode404/AnyKernel3.git AnyKernel3
           git -C AnyKernel3 checkout --detach 36dc1f9f1165bdb0a0fb5ac68983e313952efcd7
 
@@ -139,6 +166,5 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: E404-Kernel
+          name: E404-Kernel-SuSFS
           path: RE404-*.zip
-          
