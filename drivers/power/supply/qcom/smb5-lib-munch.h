@@ -101,6 +101,7 @@ enum print_reason {
 #define QC2_UNSUPPORTED_VOTER		"QC2_UNSUPPORTED_VOTER"
 #define THERMAL_FCC_OVERRIDE_VOTER  "THERMAL_FCC_OVERRIDE_VOTER"
 #define BYPASS_VOTER			"BYPASS_VOTER"
+#define USER_BYPASS_VOTER		"USER_BYPASS_VOTER"
 /* use for QC3P5 */
 #define QC3P5_VOTER			"QC3P5_VOTER"
 #define FCC_MAX_QC3P5_VOTER		"FCC_MAX_QC3P5_VOTER"
@@ -843,6 +844,8 @@ struct smb_charger {
 	bool			vbus_rising;
 	bool			fake_plug_out;
 	bool			cp_to_sw_status;
+	bool			bypass_active;
+	struct mutex		bypass_lock;
 
 	/* extcon for VBUS / ID notification to USB for uUSB */
 	struct extcon_dev	*extcon;
@@ -1063,6 +1066,7 @@ int smblib_get_prop_batt_iterm(struct smb_charger *chg,
 				union power_supply_propval *val);
 int smblib_set_prop_input_suspend(struct smb_charger *chg,
 				const union power_supply_propval *val);
+int smblib_set_bypass(struct smb_charger *chg, bool en);
 int smblib_set_prop_battery_input_suspend(struct smb_charger *chg,
 				const union power_supply_propval *val);
 int smblib_set_prop_batt_capacity(struct smb_charger *chg,
