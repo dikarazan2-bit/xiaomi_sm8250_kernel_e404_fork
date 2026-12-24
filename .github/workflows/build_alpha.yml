@@ -27,7 +27,6 @@ jobs:
       - name: Clone Kernel Source
         run: |
           git clone \
-            --recursive \
             --depth=1 \
             -b "${{ github.event.inputs.kernel_branch }}" \
             "https://github.com/${{ github.repository }}.git" kernel
@@ -101,6 +100,7 @@ jobs:
           KSU_REPO=https://github.com/re-noroi/KernelSU
           KSU_BRANCH=xxksu-driver
           KSU_SHA=cbeea4e2e9c61cd5b002c66280d3c722337c880f
+          rm -rf KernelSU
           git clone --single-branch --branch "$KSU_BRANCH" "$KSU_REPO" KernelSU
           if ! git -C KernelSU cat-file -e "${KSU_SHA}^{commit}" 2>/dev/null; then
             git -C KernelSU fetch origin "$KSU_SHA"
