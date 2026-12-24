@@ -98,6 +98,24 @@ jobs:
           fi
           echo "BakaSU pinned at $KSU_HEAD"
 
+          # Align BakaSU with SuSFS v2.4.0 (drop two v2.4.1-only sus_path uid filter hooks)
+          python3 - <<'PY'
+          from pathlib import Path
+
+          t = Path("KernelSU/kernel/manager/throne_tracker.c")
+          s = t.read_text()
+          old = '#ifdef CONFIG_KSU_SUSFS_SUS_PATH\n    // Renew the sus path uid bitmap filter\n    susfs_parse_sus_path_app_strings();\n#endif // #ifdef CONFIG_KSU_SUSFS_SUS_PATH\n'
+          assert old in s, "Expected susfs_parse_sus_path_app_strings block not found"
+          t.write_text(s.replace(old, "", 1))
+
+          d = Path("KernelSU/kernel/supercall/dispatch.c")
+          ds = d.read_text()
+          dold = '    case CMD_SUSFS_SET_SUS_PATH_UID_FILTER: {\n        susfs_set_sus_path_uid_filter(arg);\n        return 0;\n    }\n'
+          assert dold in ds, "Expected CMD_SUSFS_SET_SUS_PATH_UID_FILTER case not found"
+          d.write_text(ds.replace(dold, "", 1))
+          PY
+          echo "BakaSU aligned with SuSFS v2.4.0"
+
           if [ -e drivers/kernelsu ] && [ ! -L drivers/kernelsu ]; then
             echo "::error::drivers/kernelsu already exists in the tree"
             exit 1
